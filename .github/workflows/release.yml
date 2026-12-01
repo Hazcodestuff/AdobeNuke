@@ -1,0 +1,39 @@
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build AdobeNuke.exe
+        shell: pwsh
+        run: |
+          $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:exe /optimize+ /out:AdobeNuke.exe /resource:AdobeNuke.ps1,AdobeNuke.ps1 Program.cs
+          if ($LASTEXITCODE -ne 0) { throw "csc failed" }
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory AdobeNuke-v1.1.0 | Out-Null
+          Copy-Item AdobeNuke.exe, AdobeNuke.ps1, Program.cs, Build.bat, README.md, LICENSE AdobeNuke-v1.1.0
+          Compress-Archive -Path AdobeNuke-v1.1.0 -DestinationPath AdobeNuke-v1.1.0.zip
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          @'
+          AdobeNuke v1.1.0
+
+          Windows tool that finds and removes Adobe apps, services, scheduled tasks, registry entries and leftover files.
+
+          - Not affiliated with Adobe Inc.
+          - Deletion is permanent. Run `AdobeNuke.exe -ScanOnly` first to see what it would remove.
+          - The .exe in this archive was built from the source in this repo on GitHub Actions (windows-latest runner).
+          - It was tested only against planted decoy files on a CI runner. It has not been tested against a real Creative Cloud install.
+          - The archive is a .zip (exe, PowerShell engine, C# source, Build.bat, README, LICENSE).
+          '@ | Set-Content notes.md
+          gh release create v1.1.0 AdobeNuke-v1.1.0.zip --title "AdobeNuke v1.1.0" --notes-file notes.md --target ${{ github.sha }}
